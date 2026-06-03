@@ -1,0 +1,332 @@
+'use client';
+
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
+import type { AgentState, Club, Player, League, TransferOffer } from '../lib/gameData';
+import { generateInitialGameState, generatePlayer, formatMoney } from '../lib/gameData';
+
+interface GameStore {
+  initialized: boolean;
+  agent: AgentState;
+  clubs: Club[];
+  players: Player[];
+  leagues: League[];
+  offers: TransferOffer[];
+  activeTab: string;
+  selectedPlayer: string | null;
+
+  // Actions
+  initGame: (agentName: string) => void;
+  resetGame: () => void;
+  setActiveTab: (tab: string) => void;
+  setSelectedPlayer: (id: string | null) => void;
+  signPlayer: (playerId: string) => void;
+  releasePlayer: (playerId: string) => void;
+  advanceWeek: () => void;
+  makeTransferOffer: (playerId: string, toClubId: string, fee: number, wage: number, contract: number) => void;
+  upgradeOffice: () => void;
+  upgradeScouts: () => void;
+  dismissNotification: (id: string) => void;
+  addNotification: (msg: string, type: 'info'|'success'|'warning'|'danger') => void;
+  _checkLevelUp: () => void;
+}
+
+function randomBetween(min: number, max: number) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function generateOfferId() {
+  return 'offer_' + Math.random().toString(36).substr(2, 9);
+}
+
+function generateNoteId() {
+  return 'note_' + Math.random().toString(36).substr(2, 9);
+}
+
+export const useGameStore = create<GameStore>()(
+  persist(
+    (set, get) => ({
+      initialized: false,
+      agent: {} as AgentState,
+      clubs: [],
+      players: [],
+      leagues: [],
+      offers: [],
+      activeTab: 'dashboard',
+      selectedPlayer: null,
+
+      initGame: (agentName: string) => {
+        const { agent, clubs, players, leagues } = generateInitialGameState();
+        agent.name = agentName;
+        set({ initialized: true, agent, clubs, players, leagues, offers: [] });
+      },
+
+      resetGame: () => {
+        set({ initialized: false, agent: {} as AgentState, clubs: [], players: [], leagues: [], offers: [] });
+      },
+
+      setActiveTab: (tab) => set({ activeTab: tab }),
+      setSelectedPlayer: (id) => set({ selectedPlayer: id }),
+
+      signPlayer: (playerId: string) => {
+        const { agent, players } = get();
+        const player = players.find(p => p.id === playerId);
+        if (!player || agent.clients.includes(playerId)) return;
+        if (agent.clients.length >= agent.maxClients) {
+          get().addNotification(`You've reached your max clients limit (${agent.maxClients}). Upgrade your office to sign more players.`, 'warning');
+          return;
+        }
+        const signingBonus = Math.round(player.wage * 2);
+        if (agent.money < signingBonus) {
+          get().addNotification(`Not enough money. Need ${formatMoney(signingBonus)} to sign ${player.name}.`, 'danger');
+          return;
+        }
+
+        const weeklyFromPlayer = Math.round(player.wage * (player.agentFee / 100));
+
+        set(state => ({
+          agent: {
+            ...state.agent,
+            money: state.agent.money - signingBonus,
+            clients: [...state.agent.clients, playerId],
+            weeklyIncome: state.agent.weeklyIncome + weeklyFromPlayer,
+            xp: state.agent.xp + 20,
+          }
+        }));
+
+        get().addNotification(`✅ Signed ${player.name} as your client! Weekly income +${formatMoney(weeklyFromPlayer)}`, 'success');
+        get()._checkLevelUp();
+      },
+
+      releasePlayer: (playerId: string) => {
+        const { agent, players } = get();
+        const player = players.find(p => p.id === playerId);
+        if (!player) return;
+        const weeklyFromPlayer = Math.round(player.wage * (player.agentFee / 100));
+        set(state => ({
+          agent: {
+            ...state.agent,
+            clients: state.agent.clients.filter(id => id !== playerId),
+            weeklyIncome: Math.max(0, state.agent.weeklyIncome - weeklyFromPlayer),
+          }
+        }));
+        get().addNotification(`Released ${player.name} from your client roster.`, 'info');
+      },
+
+      advanceWeek: () => {
+        const state = get();
+        const { agent, players, clubs, offers } = state;
+
+        // Collect weekly income from clients
+        let income = agent.weeklyIncome;
+
+        // Simulate club activities - slight random variation
+        const updatedPlayers = players.map(p => {
+          const updates: Partial<Player> = {};
+          if (Math.random() < 0.3) updates.morale = Math.min(100, Math.max(20, p.morale + randomBetween(-5, 8)));
+          if (Math.random() < 0.2) updates.form = Math.min(100, Math.max(30, p.form + randomBetween(-8, 8)));
+          // Player aging
+          if (agent.week % 26 === 0) {
+            updates.age = p.age;
+            updates.contract = Math.max(0, p.contract - 0.5);
+          }
+          // Generate some stats for clients
+          if (agent.clients.includes(p.id) && p.club) {
+            if (Math.random() < 0.4) {
+              updates.stats = {
+                ...p.stats,
+                matches: p.stats.matches + 1,
+                goals: p.stats.goals + (Math.random() < 0.3 && ['ST','LW','RW','CAM'].includes(p.position) ? 1 : 0),
+                assists: p.stats.assists + (Math.random() < 0.2 ? 1 : 0),
+              };
+            }
+          }
+          return { ...p, ...updates };
+        });
+
+        // Process offers
+        const updatedOffers = offers.map(o => {
+          if (o.status === 'pending') {
+            // Random acceptance (60% chance)
+            const accepted = Math.random() < 0.6;
+            if (accepted) {
+              // Move player
+              const playerIdx = updatedPlayers.findIndex(p => p.id === o.playerId);
+              if (playerIdx >= 0) {
+                const oldClub = updatedPlayers[playerIdx].club;
+                updatedPlayers[playerIdx] = {
+                  ...updatedPlayers[playerIdx],
+                  club: o.toClub,
+                  wage: o.wage,
+                  contract: o.contract,
+                };
+                // Update clubs
+                // income bonus if our client
+                if (agent.clients.includes(o.playerId)) {
+                  const bonus = Math.round(o.fee * 0.05); // 5% transfer fee
+                  income += bonus;
+                  get().addNotification(`🏆 Transfer complete! ${updatedPlayers[playerIdx].name} moved for ${formatMoney(o.fee)}. You earned ${formatMoney(bonus)}.`, 'success');
+                }
+              }
+              return { ...o, status: 'accepted' as const };
+            } else {
+              if (agent.clients.includes(o.playerId)) {
+                const p = updatedPlayers.find(pl => pl.id === o.playerId);
+                get().addNotification(`❌ ${p?.name} transfer rejected by the club.`, 'warning');
+              }
+              return { ...o, status: 'rejected' as const };
+            }
+          }
+          return o;
+        });
+
+        // Random events
+        const events = [];
+        if (Math.random() < 0.15) {
+          // Club approaches one of our clients
+          if (agent.clients.length > 0) {
+            const clientId = agent.clients[randomBetween(0, agent.clients.length - 1)];
+            const client = updatedPlayers.find(p => p.id === clientId);
+            if (client) {
+              const randomClub = clubs[randomBetween(0, clubs.length - 1)];
+              events.push(`📞 ${randomClub.name} is interested in ${client.name}! Open the Transfer Market.`);
+            }
+          }
+        }
+        if (Math.random() < 0.1) {
+          // Scouting finds a free agent
+          const freeAgents = updatedPlayers.filter(p => !p.club && !agent.clients.includes(p.id));
+          if (freeAgents.length > 0 && agent.scoutLevel > 1) {
+            const found = freeAgents[randomBetween(0, freeAgents.length - 1)];
+            events.push(`🔍 Your scouts found ${found.name} (${found.position}, ${found.rating} OVR) available!`);
+          }
+        }
+
+        events.forEach(e => get().addNotification(e, 'info'));
+
+        // New week
+        const newWeek = agent.week + 1;
+        const newSeason = Math.floor((newWeek - 1) / 38) + 1;
+
+        set({
+          players: updatedPlayers,
+          offers: updatedOffers,
+          agent: {
+            ...agent,
+            money: agent.money + income,
+            totalEarned: agent.totalEarned + income,
+            week: newWeek,
+            season: newSeason,
+            xp: agent.xp + 5,
+          }
+        });
+
+        get()._checkLevelUp();
+      },
+
+      makeTransferOffer: (playerId, toClubId, fee, wage, contract) => {
+        const offer: TransferOffer = {
+          id: generateOfferId(),
+          playerId,
+          fromClub: get().players.find(p => p.id === playerId)?.club ?? null,
+          toClub: toClubId,
+          fee,
+          wage,
+          contract,
+          status: 'pending',
+        };
+        set(state => ({
+          offers: [...state.offers, offer],
+          agent: { ...state.agent, money: state.agent.money - Math.round(fee * 0.02), completedDeals: state.agent.completedDeals + 1 }
+        }));
+        get().addNotification(`📤 Transfer offer submitted for ${get().players.find(p=>p.id===playerId)?.name}. Advance week to see the result.`, 'info');
+      },
+
+      upgradeOffice: () => {
+        const { agent } = get();
+        const cost = agent.officeLevel * 25000;
+        if (agent.money < cost) {
+          get().addNotification(`Not enough money for office upgrade. Need ${formatMoney(cost)}.`, 'danger');
+          return;
+        }
+        const newMaxClients = agent.officeLevel < 3 ? agent.maxClients + 2 : agent.maxClients + 3;
+        set(state => ({
+          agent: {
+            ...state.agent,
+            money: state.agent.money - cost,
+            officeLevel: state.agent.officeLevel + 1,
+            maxClients: newMaxClients,
+            xp: state.agent.xp + 50,
+          }
+        }));
+        get().addNotification(`🏢 Office upgraded to level ${agent.officeLevel + 1}! Max clients: ${newMaxClients}`, 'success');
+        get()._checkLevelUp();
+      },
+
+      upgradeScouts: () => {
+        const { agent } = get();
+        const cost = agent.scoutLevel * 15000;
+        if (agent.money < cost) {
+          get().addNotification(`Not enough money for scout upgrade. Need ${formatMoney(cost)}.`, 'danger');
+          return;
+        }
+        set(state => ({
+          agent: {
+            ...state.agent,
+            money: state.agent.money - cost,
+            scoutLevel: state.agent.scoutLevel + 1,
+            xp: state.agent.xp + 30,
+          }
+        }));
+        get().addNotification(`🔍 Scout network upgraded to level ${agent.scoutLevel + 1}!`, 'success');
+        get()._checkLevelUp();
+      },
+
+      dismissNotification: (id) => {
+        set(state => ({
+          agent: {
+            ...state.agent,
+            notifications: state.agent.notifications.filter(n => n.id !== id)
+          }
+        }));
+      },
+
+      addNotification: (message, type) => {
+        const note = { id: generateNoteId(), message, type, week: get().agent.week ?? 1 };
+        set(state => ({
+          agent: {
+            ...state.agent,
+            notifications: [note, ...state.agent.notifications].slice(0, 20)
+          }
+        }));
+      },
+
+      _checkLevelUp: () => {
+        const { agent } = get();
+        if (agent.xp >= agent.xpToNext) {
+          set(state => ({
+            agent: {
+              ...state.agent,
+              level: state.agent.level + 1,
+              xp: state.agent.xp - state.agent.xpToNext,
+              xpToNext: Math.round(state.agent.xpToNext * 1.5),
+              reputation: Math.min(100, state.agent.reputation + 5),
+            }
+          }));
+          get().addNotification(`⭐ Level Up! You are now Level ${agent.level + 1}. Reputation increased!`, 'success');
+        }
+      },
+    } as GameStore),
+    {
+      name: 'football-agent-game',
+      partialize: (state) => ({
+        initialized: state.initialized,
+        agent: state.agent,
+        clubs: state.clubs,
+        players: state.players,
+        leagues: state.leagues,
+        offers: state.offers,
+      }),
+    }
+  )
+);

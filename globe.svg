@@ -1,0 +1,279 @@
+export type Position = 'GK' | 'CB' | 'LB' | 'RB' | 'CDM' | 'CM' | 'CAM' | 'LW' | 'RW' | 'ST';
+
+export interface Player {
+  id: string;
+  name: string;
+  age: number;
+  position: Position;
+  nationality: string;
+  club: string | null;
+  rating: number;
+  potential: number;
+  wage: number; // weekly wage in €
+  value: number; // transfer value in €
+  agentFee: number; // % of wage agent takes
+  morale: number; // 0-100
+  form: number; // 0-100
+  contract: number; // years remaining
+  isOnMarket: boolean;
+  stats: {
+    goals: number;
+    assists: number;
+    matches: number;
+    rating: number;
+  };
+  attributes: {
+    pace: number;
+    shooting: number;
+    passing: number;
+    dribbling: number;
+    defending: number;
+    physical: number;
+  };
+}
+
+export interface Club {
+  id: string;
+  name: string;
+  league: string;
+  country: string;
+  budget: number;
+  reputation: number; // 1-100
+  colors: [string, string];
+  players: string[]; // player ids
+  trophies: number;
+  stadiumCapacity: number;
+}
+
+export interface League {
+  id: string;
+  name: string;
+  country: string;
+  level: number;
+  clubs: string[];
+}
+
+export interface AgentState {
+  name: string;
+  money: number; // €
+  reputation: number; // 0-100
+  level: number;
+  xp: number;
+  xpToNext: number;
+  clients: string[]; // player ids
+  maxClients: number;
+  weeklyIncome: number;
+  totalEarned: number;
+  officeLevel: number;
+  scoutLevel: number;
+  week: number;
+  season: number;
+  notifications: Notification[];
+  completedDeals: number;
+  awards: string[];
+}
+
+export interface Notification {
+  id: string;
+  message: string;
+  type: 'info' | 'success' | 'warning' | 'danger';
+  week: number;
+}
+
+export interface TransferOffer {
+  id: string;
+  playerId: string;
+  fromClub: string | null;
+  toClub: string;
+  fee: number;
+  wage: number;
+  contract: number;
+  status: 'pending' | 'accepted' | 'rejected';
+}
+
+// --- GENERATE DATA ---
+
+const firstNames = ['Luca', 'Marco', 'João', 'Carlos', 'Ahmed', 'Kofi', 'Yusuf', 'Ivan', 'Pierre', 'Kai', 
+  'Mateo', 'Diego', 'Andres', 'Felipe', 'Nils', 'Sven', 'Mehmet', 'Ali', 'Kerem', 'Emre',
+  'James', 'Oliver', 'Noah', 'Ethan', 'Liam', 'Ryo', 'Hiroshi', 'Tae', 'Min', 'Gabriel'];
+
+const lastNames = ['Silva', 'Müller', 'Rossi', 'Fernández', 'Diallo', 'Osei', 'Yılmaz', 'Petrov', 
+  'Dubois', 'Schmidt', 'García', 'Martínez', 'Oliveira', 'Santos', 'Andersen', 'Nielsen',
+  'Kaya', 'Demir', 'Çelik', 'Johnson', 'Williams', 'Brown', 'Wilson', 'Tanaka', 'Kim', 'Park',
+  'Mbappé', 'Konaté', 'Hernandez', 'Costa'];
+
+const nationalities = ['Brazil', 'Germany', 'France', 'Spain', 'Italy', 'England', 'Portugal', 
+  'Argentina', 'Netherlands', 'Belgium', 'Turkey', 'Nigeria', 'Senegal', 'Japan', 'South Korea', 'USA'];
+
+const positions: Position[] = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
+
+function randomBetween(min: number, max: number) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function generateId() {
+  return Math.random().toString(36).substr(2, 9);
+}
+
+function getValueFromRating(rating: number, age: number): number {
+  const base = Math.pow(rating - 50, 2) * 5000;
+  const ageFactor = age < 23 ? 1.3 : age > 30 ? 0.6 : 1.0;
+  return Math.round(base * ageFactor / 100000) * 100000;
+}
+
+function getWageFromRating(rating: number): number {
+  if (rating >= 85) return randomBetween(80000, 200000);
+  if (rating >= 78) return randomBetween(30000, 80000);
+  if (rating >= 70) return randomBetween(10000, 30000);
+  if (rating >= 60) return randomBetween(3000, 10000);
+  return randomBetween(500, 3000);
+}
+
+export function generatePlayer(clubId: string | null = null, minRating = 55, maxRating = 85): Player {
+  const rating = randomBetween(minRating, maxRating);
+  const age = randomBetween(17, 35);
+  const potential = Math.min(99, rating + randomBetween(0, age < 22 ? 15 : 5));
+  const wage = getWageFromRating(rating);
+  
+  return {
+    id: generateId(),
+    name: `${firstNames[randomBetween(0, firstNames.length-1)]} ${lastNames[randomBetween(0, lastNames.length-1)]}`,
+    age,
+    position: positions[randomBetween(0, positions.length - 1)],
+    nationality: nationalities[randomBetween(0, nationalities.length - 1)],
+    club: clubId,
+    rating,
+    potential,
+    wage,
+    value: getValueFromRating(rating, age),
+    agentFee: randomBetween(5, 15),
+    morale: randomBetween(60, 100),
+    form: randomBetween(50, 90),
+    contract: randomBetween(1, 4),
+    isOnMarket: false,
+    stats: { goals: 0, assists: 0, matches: 0, rating: rating / 10 },
+    attributes: {
+      pace: randomBetween(rating - 15, Math.min(99, rating + 10)),
+      shooting: randomBetween(rating - 15, Math.min(99, rating + 10)),
+      passing: randomBetween(rating - 15, Math.min(99, rating + 10)),
+      dribbling: randomBetween(rating - 15, Math.min(99, rating + 10)),
+      defending: randomBetween(rating - 15, Math.min(99, rating + 10)),
+      physical: randomBetween(rating - 15, Math.min(99, rating + 10)),
+    }
+  };
+}
+
+export const LEAGUES: League[] = [
+  { id: 'pl', name: 'Premier League', country: 'England', level: 1, clubs: [] },
+  { id: 'laliga', name: 'La Liga', country: 'Spain', level: 1, clubs: [] },
+  { id: 'bundesliga', name: 'Bundesliga', country: 'Germany', level: 1, clubs: [] },
+  { id: 'seriea', name: 'Serie A', country: 'Italy', level: 1, clubs: [] },
+  { id: 'ligue1', name: 'Ligue 1', country: 'France', level: 1, clubs: [] },
+  { id: 'superlig', name: 'Süper Lig', country: 'Turkey', level: 1, clubs: [] },
+];
+
+export const CLUBS_DATA: Omit<Club, 'players'>[] = [
+  // England
+  { id: 'mancity', name: 'Man City', league: 'pl', country: 'England', budget: 150000000, reputation: 95, colors: ['#6CABDD', '#1C2C5B'], trophies: 12, stadiumCapacity: 55000 },
+  { id: 'arsenal', name: 'Arsenal', league: 'pl', country: 'England', budget: 100000000, reputation: 88, colors: ['#EF0107', '#FFFFFF'], trophies: 13, stadiumCapacity: 60000 },
+  { id: 'chelsea', name: 'Chelsea', league: 'pl', country: 'England', budget: 120000000, reputation: 87, colors: ['#034694', '#FFFFFF'], trophies: 8, stadiumCapacity: 42000 },
+  { id: 'liverpool', name: 'Liverpool', league: 'pl', country: 'England', budget: 110000000, reputation: 93, colors: ['#C8102E', '#F6EB61'], trophies: 19, stadiumCapacity: 54000 },
+  // Spain
+  { id: 'realmadrid', name: 'Real Madrid', league: 'laliga', country: 'Spain', budget: 200000000, reputation: 99, colors: ['#FEBE10', '#FFFFFF'], trophies: 35, stadiumCapacity: 81000 },
+  { id: 'barcelona', name: 'Barcelona', league: 'laliga', country: 'Spain', budget: 130000000, reputation: 97, colors: ['#A50044', '#004D98'], trophies: 27, stadiumCapacity: 99000 },
+  { id: 'atletico', name: 'Atlético Madrid', league: 'laliga', country: 'Spain', budget: 80000000, reputation: 85, colors: ['#CE3524', '#FFFFFF'], trophies: 11, stadiumCapacity: 68000 },
+  // Germany
+  { id: 'bayernmunich', name: 'Bayern Munich', league: 'bundesliga', country: 'Germany', budget: 140000000, reputation: 96, colors: ['#DC052D', '#FFFFFF'], trophies: 33, stadiumCapacity: 75000 },
+  { id: 'dortmund', name: 'Dortmund', league: 'bundesliga', country: 'Germany', budget: 70000000, reputation: 84, colors: ['#FDE100', '#000000'], trophies: 8, stadiumCapacity: 81000 },
+  // Italy
+  { id: 'inter', name: 'Inter Milan', league: 'seriea', country: 'Italy', budget: 90000000, reputation: 90, colors: ['#010E80', '#000000'], trophies: 19, stadiumCapacity: 75000 },
+  { id: 'juventus', name: 'Juventus', league: 'seriea', country: 'Italy', budget: 85000000, reputation: 88, colors: ['#000000', '#FFFFFF'], trophies: 36, stadiumCapacity: 41000 },
+  { id: 'acmilan', name: 'AC Milan', league: 'seriea', country: 'Italy', budget: 75000000, reputation: 87, colors: ['#FB090B', '#000000'], trophies: 18, stadiumCapacity: 75000 },
+  // France
+  { id: 'psg', name: 'PSG', league: 'ligue1', country: 'France', budget: 180000000, reputation: 92, colors: ['#004170', '#DA291C'], trophies: 11, stadiumCapacity: 48000 },
+  { id: 'marseille', name: 'Marseille', league: 'ligue1', country: 'France', budget: 40000000, reputation: 78, colors: ['#009AC7', '#FFFFFF'], trophies: 9, stadiumCapacity: 67000 },
+  // Turkey
+  { id: 'galatasaray', name: 'Galatasaray', league: 'superlig', country: 'Turkey', budget: 30000000, reputation: 76, colors: ['#E01928', '#F8A600'], trophies: 23, stadiumCapacity: 52000 },
+  { id: 'fenerbahce', name: 'Fenerbahçe', league: 'superlig', country: 'Turkey', budget: 28000000, reputation: 75, colors: ['#FFED00', '#003087'], trophies: 28, stadiumCapacity: 50000 },
+  { id: 'besiktas', name: 'Beşiktaş', league: 'superlig', country: 'Turkey', budget: 22000000, reputation: 72, colors: ['#000000', '#FFFFFF'], trophies: 16, stadiumCapacity: 42000 },
+  { id: 'trabzonspor', name: 'Trabzonspor', league: 'superlig', country: 'Turkey', budget: 15000000, reputation: 65, colors: ['#782534', '#4579B5'], trophies: 7, stadiumCapacity: 26000 },
+];
+
+export function generateInitialGameState() {
+  // Generate players for clubs
+  const clubs: Club[] = CLUBS_DATA.map(c => ({ ...c, players: [] }));
+  const allPlayers: Player[] = [];
+
+  clubs.forEach(club => {
+    const count = 18;
+    for (let i = 0; i < count; i++) {
+      const minR = club.reputation > 90 ? 75 : club.reputation > 80 ? 68 : club.reputation > 70 ? 60 : 55;
+      const maxR = club.reputation > 90 ? 92 : club.reputation > 80 ? 84 : club.reputation > 70 ? 76 : 70;
+      const p = generatePlayer(club.id, minR, maxR);
+      allPlayers.push(p);
+      club.players.push(p.id);
+    }
+  });
+
+  // Free agents
+  for (let i = 0; i < 30; i++) {
+    const p = generatePlayer(null, 55, 78);
+    p.isOnMarket = true;
+    allPlayers.push(p);
+  }
+
+  // Update leagues
+  const leagues = LEAGUES.map(l => ({
+    ...l,
+    clubs: clubs.filter(c => c.league === l.id).map(c => c.id)
+  }));
+
+  const agent: AgentState = {
+    name: 'Player',
+    money: 50000,
+    reputation: 10,
+    level: 1,
+    xp: 0,
+    xpToNext: 100,
+    clients: [],
+    maxClients: 3,
+    weeklyIncome: 0,
+    totalEarned: 0,
+    officeLevel: 1,
+    scoutLevel: 1,
+    week: 1,
+    season: 1,
+    notifications: [{
+      id: generateId(),
+      message: 'Welcome to Football Agent! Start by signing your first player client.',
+      type: 'info',
+      week: 1
+    }],
+    completedDeals: 0,
+    awards: [],
+  };
+
+  return { agent, clubs, players: allPlayers, leagues };
+}
+
+export function formatMoney(amount: number): string {
+  if (amount >= 1000000) return `€${(amount / 1000000).toFixed(1)}M`;
+  if (amount >= 1000) return `€${(amount / 1000).toFixed(0)}K`;
+  return `€${amount}`;
+}
+
+export function getRatingColor(rating: number): string {
+  if (rating >= 85) return '#f59e0b';
+  if (rating >= 75) return '#10b981';
+  if (rating >= 65) return '#3b82f6';
+  return '#6b7280';
+}
+
+export function getPositionColor(pos: Position): string {
+  const map: Record<Position, string> = {
+    GK: '#f59e0b', CB: '#3b82f6', LB: '#3b82f6', RB: '#3b82f6',
+    CDM: '#8b5cf6', CM: '#8b5cf6', CAM: '#ec4899',
+    LW: '#10b981', RW: '#10b981', ST: '#ef4444'
+  };
+  return map[pos];
+}

@@ -1,0 +1,186 @@
+'use client';
+import { useGameStore } from '../store/gameStore';
+import { formatMoney } from '../lib/gameData';
+
+export default function Office() {
+  const { agent, upgradeOffice, upgradeScouts } = useGameStore();
+
+  const officeCost = agent.officeLevel * 25000;
+  const scoutCost = agent.scoutLevel * 15000;
+
+  const officePerks = [
+    { level: 1, perk: '3 max clients', desc: 'Starter office in the city center.' },
+    { level: 2, perk: '5 max clients', desc: 'Larger space, more staff.' },
+    { level: 3, perk: '8 max clients', desc: 'Premium location, executive suite.' },
+    { level: 4, perk: '12 max clients', desc: 'International headquarters.' },
+    { level: 5, perk: '18 max clients', desc: 'Global agency empire.' },
+  ];
+
+  const scoutPerks = [
+    { level: 1, perk: 'Local scouting only', desc: 'One scout covering your city.' },
+    { level: 2, perk: 'National coverage', desc: 'Multiple domestic scouts.' },
+    { level: 3, perk: 'Continental coverage', desc: 'Cross-border network.' },
+    { level: 4, perk: 'Global network', desc: 'Scouts on every continent.' },
+    { level: 5, perk: 'Elite intelligence', desc: 'First to know about every talent.' },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <h2 className="text-white font-bold text-xl">Agency Office</h2>
+
+      {/* Agent Profile */}
+      <div className="bg-gradient-to-br from-gray-800 to-gray-900 rounded-2xl p-6 border border-gray-700">
+        <div className="flex items-center gap-4">
+          <div className="w-16 h-16 rounded-full bg-gradient-to-br from-green-400 to-emerald-600 flex items-center justify-center text-2xl font-black text-white">
+            {agent.name?.charAt(0) ?? 'A'}
+          </div>
+          <div>
+            <h3 className="text-white font-black text-xl">{agent.name}</h3>
+            <p className="text-gray-400">Football Agent · Level {agent.level}</p>
+          </div>
+          <div className="ml-auto text-right">
+            <div className="text-2xl font-black text-white">{formatMoney(agent.money)}</div>
+            <div className="text-gray-400 text-sm">Current Balance</div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-5 pt-5 border-t border-gray-700">
+          <InfoTile label="Reputation" value={`${agent.reputation}%`} icon="⭐" />
+          <InfoTile label="Total Earned" value={formatMoney(agent.totalEarned)} icon="💰" />
+          <InfoTile label="Deals Done" value={agent.completedDeals.toString()} icon="🤝" />
+          <InfoTile label="Current Week" value={`W${agent.week} S${agent.season}`} icon="📅" />
+        </div>
+      </div>
+
+      {/* Office Upgrade */}
+      <UpgradeCard
+        title="🏢 Office Level"
+        current={agent.officeLevel}
+        max={5}
+        currentPerk={officePerks[agent.officeLevel - 1]}
+        nextPerk={officePerks[agent.officeLevel] ?? null}
+        cost={officeCost}
+        balance={agent.money}
+        onUpgrade={upgradeOffice}
+        color="blue"
+        perks={officePerks}
+      />
+
+      {/* Scout Upgrade */}
+      <UpgradeCard
+        title="🔍 Scout Network"
+        current={agent.scoutLevel}
+        max={5}
+        currentPerk={scoutPerks[agent.scoutLevel - 1]}
+        nextPerk={scoutPerks[agent.scoutLevel] ?? null}
+        cost={scoutCost}
+        balance={agent.money}
+        onUpgrade={upgradeScouts}
+        color="purple"
+        perks={scoutPerks}
+      />
+
+      {/* XP Progress */}
+      <div className="bg-gray-800 rounded-xl p-5 border border-gray-700">
+        <div className="flex justify-between items-center mb-3">
+          <h3 className="text-white font-bold">Agent Level Progress</h3>
+          <span className="text-gray-400 text-sm">{agent.xp}/{agent.xpToNext} XP</span>
+        </div>
+        <div className="w-full bg-gray-700 rounded-full h-3">
+          <div
+            className="bg-gradient-to-r from-yellow-500 to-amber-400 h-3 rounded-full transition-all"
+            style={{ width: `${Math.min(100, (agent.xp / agent.xpToNext) * 100)}%` }}
+          />
+        </div>
+        <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-center">
+          <div className="bg-gray-700/50 rounded-lg p-2">
+            <div className="text-yellow-400 font-bold">Sign Player</div>
+            <div className="text-gray-500">+20 XP</div>
+          </div>
+          <div className="bg-gray-700/50 rounded-lg p-2">
+            <div className="text-yellow-400 font-bold">Transfer Deal</div>
+            <div className="text-gray-500">+50 XP</div>
+          </div>
+          <div className="bg-gray-700/50 rounded-lg p-2">
+            <div className="text-yellow-400 font-bold">Advance Week</div>
+            <div className="text-gray-500">+5 XP</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function InfoTile({ label, value, icon }: { label: string; value: string; icon: string }) {
+  return (
+    <div className="bg-gray-700/50 rounded-xl p-3 text-center">
+      <div className="text-lg mb-1">{icon}</div>
+      <div className="text-white font-bold text-sm">{value}</div>
+      <div className="text-gray-500 text-xs">{label}</div>
+    </div>
+  );
+}
+
+interface Perk { level: number; perk: string; desc: string; }
+
+function UpgradeCard({
+  title, current, max, currentPerk, nextPerk, cost, balance, onUpgrade, color, perks
+}: {
+  title: string; current: number; max: number;
+  currentPerk: Perk; nextPerk: Perk | null;
+  cost: number; balance: number; onUpgrade: () => void;
+  color: string; perks: Perk[];
+}) {
+  const canAfford = balance >= cost;
+  const isMax = current >= max;
+
+  const colorMap: Record<string, string> = {
+    blue: 'from-blue-900/30 border-blue-800/50 text-blue-400',
+    purple: 'from-purple-900/30 border-purple-800/50 text-purple-400',
+  };
+
+  return (
+    <div className={`bg-gradient-to-br ${colorMap[color]} to-gray-800 rounded-xl border p-5`}>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-white font-bold text-lg">{title}</h3>
+        <div className="flex gap-1">
+          {perks.map((_, i) => (
+            <div key={i} className={`w-6 h-2 rounded-full transition-colors ${i < current ? (color === 'blue' ? 'bg-blue-500' : 'bg-purple-500') : 'bg-gray-700'}`} />
+          ))}
+        </div>
+      </div>
+
+      <div className="mb-4">
+        <p className="text-white font-medium">{currentPerk.perk}</p>
+        <p className="text-gray-400 text-sm">{currentPerk.desc}</p>
+      </div>
+
+      {!isMax && nextPerk && (
+        <div className="bg-black/20 rounded-lg p-3 mb-4">
+          <p className="text-gray-400 text-xs uppercase mb-1">Next Level Unlocks</p>
+          <p className="text-white text-sm font-medium">{nextPerk.perk}</p>
+          <p className="text-gray-400 text-xs">{nextPerk.desc}</p>
+        </div>
+      )}
+
+      {isMax ? (
+        <div className="bg-gray-700/50 rounded-lg p-3 text-center text-gray-400 text-sm">
+          ✅ Maximum Level Reached
+        </div>
+      ) : (
+        <button
+          onClick={onUpgrade}
+          disabled={!canAfford}
+          className={`w-full py-3 rounded-xl font-bold transition-all ${
+            canAfford
+              ? (color === 'blue' ? 'bg-blue-600 hover:bg-blue-500' : 'bg-purple-600 hover:bg-purple-500') + ' text-white'
+              : 'bg-gray-700 text-gray-500 cursor-not-allowed'
+          }`}
+        >
+          Upgrade · {formatMoney(cost)}
+          {!canAfford && <span className="ml-2 text-xs opacity-70">(Need {formatMoney(cost - balance)} more)</span>}
+        </button>
+      )}
+    </div>
+  );
+}

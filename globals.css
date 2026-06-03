@@ -1,0 +1,143 @@
+'use client';
+import { useState } from 'react';
+import { useGameStore } from '../store/gameStore';
+import { formatMoney, getRatingColor, getPositionColor } from '../lib/gameData';
+
+export default function ClubsBrowser() {
+  const { clubs, players, leagues, agent } = useGameStore();
+  const [selectedLeague, setSelectedLeague] = useState<string | null>(null);
+  const [selectedClub, setSelectedClub] = useState<string | null>(null);
+
+  const filteredClubs = selectedLeague ? clubs.filter(c => c.league === selectedLeague) : clubs;
+  const activeClub = clubs.find(c => c.id === selectedClub);
+  const clubPlayers = activeClub ? players.filter(p => activeClub.players.includes(p.id)).sort((a, b) => b.rating - a.rating) : [];
+
+  return (
+    <div className="space-y-4">
+      <h2 className="text-white font-bold text-xl">Clubs & Leagues</h2>
+
+      {/* League Tabs */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() => { setSelectedLeague(null); setSelectedClub(null); }}
+          className={`px-3 py-1.5 rounded-full text-sm transition-colors ${!selectedLeague ? 'bg-white text-gray-900 font-bold' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
+        >All Leagues</button>
+        {leagues.map(l => (
+          <button
+            key={l.id}
+            onClick={() => { setSelectedLeague(l.id); setSelectedClub(null); }}
+            className={`px-3 py-1.5 rounded-full text-sm transition-colors ${selectedLeague === l.id ? 'bg-white text-gray-900 font-bold' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
+          >{l.name}</button>
+        ))}
+      </div>
+
+      {/* Club Grid */}
+      {!selectedClub && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {filteredClubs.map(club => {
+            const clubPlayers = players.filter(p => club.players.includes(p.id));
+            const avgRating = clubPlayers.length > 0 
+              ? Math.round(clubPlayers.reduce((s, p) => s + p.rating, 0) / clubPlayers.length) 
+              : 0;
+            const myClientsInClub = clubPlayers.filter(p => agent.clients.includes(p.id)).length;
+            const league = leagues.find(l => l.id === club.league);
+
+            return (
+              <div
+                key={club.id}
+                onClick={() => setSelectedClub(club.id)}
+                className="bg-gray-800 rounded-xl border border-gray-700 hover:border-gray-500 cursor-pointer transition-all p-4"
+              >
+                <div className="flex items-center gap-3 mb-3">
+                  <div
+                    className="w-12 h-12 rounded-full flex items-center justify-center text-white font-black text-lg"
+                    style={{ background: `linear-gradient(135deg, ${club.colors[0]}, ${club.colors[1]})` }}
+                  >
+                    {club.name.slice(0, 2)}
+                  </div>
+                  <div>
+                    <div className="text-white font-bold">{club.name}</div>
+                    <div className="text-gray-400 text-xs">{league?.name} · {club.country}</div>
+                  </div>
+                  {myClientsInClub > 0 && (
+                    <div className="ml-auto bg-green-800 text-green-300 text-xs px-2 py-1 rounded-full">
+                      {myClientsInClub} client{myClientsInClub > 1 ? 's' : ''}
+                    </div>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="bg-gray-700/50 rounded-lg p-2">
+                    <div className="font-bold" style={{ color: getRatingColor(avgRating) }}>{avgRating}</div>
+                    <div className="text-gray-500">Avg OVR</div>
+                  </div>
+                  <div className="bg-gray-700/50 rounded-lg p-2">
+                    <div className="text-white font-bold">{formatMoney(club.budget)}</div>
+                    <div className="text-gray-500">Budget</div>
+                  </div>
+                  <div className="bg-gray-700/50 rounded-lg p-2">
+                    <div className="text-yellow-400 font-bold">{club.reputation}</div>
+                    <div className="text-gray-500">Rep</div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Club Detail */}
+      {selectedClub && activeClub && (
+        <div>
+          <button onClick={() => setSelectedClub(null)} className="text-green-400 hover:text-green-300 text-sm mb-4">← Back to Clubs</button>
+          
+          <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
+            {/* Club Header */}
+            <div className="p-6" style={{ background: `linear-gradient(135deg, ${activeClub.colors[0]}33, ${activeClub.colors[1]}22)` }}>
+              <div className="flex items-center gap-4">
+                <div
+                  className="w-16 h-16 rounded-full flex items-center justify-center text-white font-black text-2xl"
+                  style={{ background: `linear-gradient(135deg, ${activeClub.colors[0]}, ${activeClub.colors[1]})` }}
+                >
+                  {activeClub.name.slice(0, 2)}
+                </div>
+                <div>
+                  <h2 className="text-white font-black text-2xl">{activeClub.name}</h2>
+                  <p className="text-gray-400">{leagues.find(l=>l.id===activeClub.league)?.name} · {activeClub.country}</p>
+                </div>
+                <div className="ml-auto grid grid-cols-2 gap-3 text-center">
+                  <div><div className="text-yellow-400 font-bold">{activeClub.trophies}🏆</div><div className="text-gray-500 text-xs">Trophies</div></div>
+                  <div><div className="text-white font-bold">{(activeClub.stadiumCapacity/1000).toFixed(0)}K</div><div className="text-gray-500 text-xs">Stadium</div></div>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-white/10">
+                <div><div className="text-green-400 font-bold">{formatMoney(activeClub.budget)}</div><div className="text-gray-400 text-xs">Transfer Budget</div></div>
+                <div><div className="text-blue-400 font-bold">{activeClub.reputation}/100</div><div className="text-gray-400 text-xs">Reputation</div></div>
+                <div><div className="text-white font-bold">{clubPlayers.length}</div><div className="text-gray-400 text-xs">Squad Size</div></div>
+              </div>
+            </div>
+
+            {/* Squad */}
+            <div className="p-4">
+              <h3 className="text-white font-bold mb-3">Squad</h3>
+              <div className="space-y-1.5">
+                {clubPlayers.map(p => {
+                  const isMine = agent.clients.includes(p.id);
+                  return (
+                    <div key={p.id} className={`flex items-center gap-3 px-3 py-2.5 rounded-lg ${isMine ? 'bg-green-900/20 border border-green-800/40' : 'bg-gray-700/30'}`}>
+                      <span className="text-xs font-bold px-2 py-0.5 rounded" style={{ backgroundColor: getPositionColor(p.position) + '33', color: getPositionColor(p.position) }}>{p.position}</span>
+                      <span className="text-white text-sm flex-1">{p.name}</span>
+                      {isMine && <span className="text-green-400 text-xs">★ My Client</span>}
+                      <span className="text-gray-400 text-xs">Age {p.age}</span>
+                      <span className="text-xs font-bold w-6 text-right" style={{ color: getRatingColor(p.rating) }}>{p.rating}</span>
+                      <span className="text-gray-400 text-xs w-16 text-right">{formatMoney(p.wage)}/wk</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
